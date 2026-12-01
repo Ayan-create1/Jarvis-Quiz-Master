@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:">
+  <title>JARVIS</title>
+  <link rel="stylesheet" href="../../node_modules/katex/dist/katex.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="expanded">
+  <div id="panel" role="application" aria-label="JARVIS study widget">
+    <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+    <header class="top">
+      <div class="title drag">STUDY <span class="sep">//</span> SYSTEMS ONLINE</div>
+      <div class="clock" id="clock"></div>
+    </header>
+    <nav class="tabs" id="tabs">
+      <button data-action="tab" data-tab="hud" class="tab">HUD</button>
+      <button data-action="tab" data-tab="archive" class="tab">ARCHIVE</button>
+      <button data-action="tab" data-tab="exam" class="tab">EXAM</button>
+      <button data-action="tab" data-tab="config" class="tab">CONFIG</button>
+      <span class="spacer drag"></span>
+      <button class="win-btn" data-action="mode" data-mode="orb" title="Close panel to the orb (Esc)" aria-label="Close panel">×</button>
+    </nav>
+    <main id="view"></main>
+    <div id="toasts" aria-live="polite"></div>
+  </div>
+
+  <div id="orb-wrap">
+    <button id="orb" title="Click to open JARVIS · drag to move" aria-label="Open JARVIS">
+      <span class="reactor small"><span class="ring r1"></span><span class="ring r2"></span><span class="core"></span></span>
+      <span class="orb-badge" id="orb-badge" hidden></span>
+    </button>
+    <button id="orb-close" title="Close JARVIS (it keeps running in the menu bar; Cmd+Shift+J brings it back)" aria-label="Close JARVIS">×</button>
+  </div>
+
+  <script src="../../node_modules/katex/dist/katex.min.js"></script>
+  <script src="../shared/md.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
