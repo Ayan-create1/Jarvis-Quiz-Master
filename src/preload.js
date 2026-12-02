@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   hint: (id) => call('problem:hint', id),
   submit: (id, answer) => call('problem:submit', id, answer),
   retry: (id) => call('problem:retry', id),
+  selfGrade: (id, verdict) => call('problem:selfGrade', id, verdict),
 
   generatePractice: (subjectId, size) => call('practice:generate', subjectId, size),
   deletePractice: (setId) => call('practice:delete', setId),

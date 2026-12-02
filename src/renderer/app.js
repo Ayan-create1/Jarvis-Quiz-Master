@@ -13,6 +13,8 @@
     probIdx: {}, // subjectId -> index of shown daily problem
     drafts: {}, // problemId -> {choice, text}
     showSolution: {},
+    revealed: {}, // FRQ solution revealed, awaiting self-grade
+    aiMode: {}, // FRQ answered by typing for AI grading instead of self-grading
     addingSubject: false,
     routeSubjectId: null,
     ingesting: [],
@@ -91,10 +93,12 @@
       });
       h += '</div>';
     } else if (done) {
-      h += `<div class="your-answer"><span class="lbl c">YOUR ANALYSIS</span><div class="ans">${esc(a.answer)}</div></div>`;
-    } else {
+      if (!a.selfGraded) h += `<div class="your-answer"><span class="lbl c">YOUR ANALYSIS</span><div class="ans">${esc(a.answer)}</div></div>`;
+    } else if (ui.aiMode[p.id]) {
       h += `<textarea class="frq" data-key="frq-${p.id}" data-pid="${p.id}" ${grading ? 'disabled' : ''}
         placeholder="Type your analysis. Show your reasoning. Plain-text math is fine, e.g. E = kQz/(z^2+R^2)^(3/2)">${esc(draft.text || '')}</textarea>`;
+    } else if (!ui.revealed[p.id]) {
+      h += `<div class="source" style="color:var(--text)">Work it out on paper. When you're ready, reveal the solution and grade yourself.</div>`;
     }
 
     for (let i = 0; i < (p.hintsRevealed || 0) && i < p.hints.length; i++) {
@@ -103,18 +107,38 @@
     if (p.sourceRef) h += `<div class="source">SOURCE DATA: ${esc(p.sourceRef)}</div>`;
 
     const hintsLeft = (p.hintsRevealed || 0) < p.hints.length;
-    if (!done) {
-      const next = (p.hintsRevealed || 0) + 1;
-      h += `<div class="actions">
-        <button class="btn" data-action="hint" data-pid="${p.id}" ${!hintsLeft || grading ? 'disabled' : ''} title="Each hint used lowers credit for this problem by 15%">
-          ${hintsLeft ? `RUN DIAGNOSTIC (HINT ${next}/${p.hints.length})` : 'DIAGNOSTICS EXHAUSTED'}</button>
-        <button class="btn primary" data-action="submit" data-pid="${p.id}" ${grading ? 'disabled' : ''}>${grading ? 'ANALYZING…' : 'SUBMIT ANALYSIS'}</button>
+    const selfGrading = p.kind === 'frq' && !done && !ui.aiMode[p.id];
+    const hintBtn = `<button class="btn" data-action="hint" data-pid="${p.id}" ${!hintsLeft || grading ? 'disabled' : ''} title="Each hint used lowers credit for this problem by 15%">
+          ${hintsLeft ? `RUN DIAGNOSTIC (HINT ${(p.hintsRevealed || 0) + 1}/${p.hints.length})` : 'DIAGNOSTICS EXHAUSTED'}</button>`;
+    if (selfGrading && !ui.revealed[p.id]) {
+      // FRQ step 1: hints, then reveal.
+      h += `<div class="actions">${hintBtn}<button class="btn primary" data-action="reveal" data-pid="${p.id}">REVEAL SOLUTION</button></div>
+        <div class="source"><button class="link" data-action="ai-mode" data-pid="${p.id}">Want written feedback instead? Type your answer for AI grading</button> (about 0.2¢)</div>`;
+    } else if (selfGrading) {
+      // FRQ step 2: solution + checklist, then grade yourself (free).
+      h += solutionBlock(p);
+      if (p.rubric) h += `<div class="solution"><span class="lbl c">FULL CREDIT NEEDS</span><div class="md">${md(p.rubric)}</div></div>`;
+      const pen = p.hintsRevealed ? ` Hints used: ${p.hintsRevealed} (−${p.hintsRevealed * 15}%).` : '';
+      h += `<div class="source" style="color:var(--text)">Compare your work with the solution. How did you do?${pen}</div>
+        <div class="actions">
+          <button class="btn" style="color:var(--green);border-color:rgba(126,224,143,.6)" data-action="self-grade" data-verdict="correct" data-pid="${p.id}">✓ SOLVED</button>
+          <button class="btn" style="color:var(--amber);border-color:rgba(245,196,81,.6)" data-action="self-grade" data-verdict="partial" data-pid="${p.id}">◐ PARTLY</button>
+          <button class="btn" style="color:var(--red);border-color:rgba(239,91,107,.6)" data-action="self-grade" data-verdict="incorrect" data-pid="${p.id}">✗ MISSED</button>
+        </div>`;
+    } else if (!done) {
+      // MCQ, or FRQ in AI-grading mode.
+      h += `<div class="actions">${hintBtn}
+        <button class="btn primary" data-action="submit" data-pid="${p.id}" ${grading ? 'disabled' : ''}>${grading ? 'ANALYZING…' : p.kind === 'frq' ? 'SUBMIT FOR AI GRADING' : 'SUBMIT ANALYSIS'}</button>
       </div>`;
-      if (opts.allowReveal) {
+      if (p.kind === 'frq') {
+        h += `<div class="source"><button class="link" data-action="ai-mode" data-pid="${p.id}">Back to self-grading (free)</button></div>`;
+      } else if (opts.allowReveal) {
         h += `<div class="source"><button class="link" data-action="solution" data-pid="${p.id}">${ui.showSolution[p.id] ? 'Hide' : 'Reveal'} the answer without attempting</button></div>`;
       }
     } else {
-      const title = { correct: 'CORRECT', partial: 'PARTIAL CREDIT', incorrect: 'INCORRECT' }[a.verdict];
+      const title = a.selfGraded
+        ? { correct: 'SELF-GRADED · SOLVED', partial: 'SELF-GRADED · PARTLY', incorrect: 'SELF-GRADED · MISSED' }[a.verdict]
+        : { correct: 'CORRECT', partial: 'PARTIAL CREDIT', incorrect: 'INCORRECT' }[a.verdict];
       const penalty = a.hintsUsed ? ` · ${plural(a.hintsUsed, 'hint')} (−${a.hintsUsed * 15}%)` : '';
       h += `<div class="result ${a.verdict}"><div class="verdict"><span>${title}${penalty}</span><span class="sc">${pct(a.score)}</span></div>`;
       if (a.feedback) h += `<div class="md">${md(a.feedback)}</div>`;
@@ -130,12 +154,14 @@
       </div>`;
     }
 
-    if (ui.showSolution[p.id]) {
-      const finalAns = p.kind === 'mcq' ? `${LETTERS[p.correctChoice]}. ${p.choices[p.correctChoice]}` : p.finalAnswer;
-      h += `<div class="solution"><span class="lbl c">SOLUTION</span><div class="md">${md(p.solution)}</div>
-        ${finalAns ? `<div class="final"><span class="lbl c">FINAL ANSWER</span><div class="md">${md(finalAns)}</div></div>` : ''}</div>`;
-    }
+    if (ui.showSolution[p.id] && !(selfGrading && ui.revealed[p.id])) h += solutionBlock(p);
     return h + '</div>';
+  }
+
+  function solutionBlock(p) {
+    const finalAns = p.kind === 'mcq' ? `${LETTERS[p.correctChoice]}. ${p.choices[p.correctChoice]}` : p.finalAnswer;
+    return `<div class="solution"><span class="lbl c">SOLUTION</span><div class="md">${md(p.solution)}</div>
+      ${finalAns ? `<div class="final"><span class="lbl c">FINAL ANSWER</span><div class="md">${md(finalAns)}</div></div>` : ''}</div>`;
   }
 
   // ---------- HUD ----------
@@ -415,6 +441,8 @@
       <div class="box"><div class="row" style="justify-content:space-between;align-items:baseline">
         <span style="font-size:18px;font-weight:700;color:${barColor}">${money(spent)}</span>
         <span class="count">${cap > 0 ? `OF $${cap.toFixed(2)} CAP` : 'NO CAP'}</span></div>
+        ${Object.keys(S.spend.byPurpose).length ? `<div class="count" style="margin-top:4px">${[['problems', 'WRITING PROBLEMS'], ['grading', 'GRADING'], ['reading', 'READING FILES']]
+          .filter(([k]) => S.spend.byPurpose[k]).map(([k, l]) => `${l} ${money(S.spend.byPurpose[k])}`).join(' · ')}</div>` : ''}
         ${cap > 0 ? `<div class="streak" style="margin:8px 0 10px"><i style="flex:none;width:${Math.round(frac * 100)}%;background:${barColor};box-shadow:0 0 8px ${barColor}"></i><i style="flex:1"></i></div>` : '<div class="mt"></div>'}
         <div class="row"><span class="count grow" title="Set 0 for no cap">MONTHLY CAP ($)</span>
           <input type="text" id="cfg-budget" data-key="cfg-budget" inputmode="decimal" value="${cap}" style="width:72px;text-align:right">
@@ -528,7 +556,20 @@
       }
     },
     solution: (el) => { ui.showSolution[el.dataset.pid] = !ui.showSolution[el.dataset.pid]; render(); },
-    retry: (el) => { ui.showSolution[el.dataset.pid] = false; delete ui.drafts[el.dataset.pid]; run(() => api.retry(el.dataset.pid)); },
+    retry: (el) => {
+      const id = el.dataset.pid;
+      ui.showSolution[id] = false; ui.revealed[id] = false; ui.aiMode[id] = false;
+      delete ui.drafts[id];
+      run(() => api.retry(id));
+    },
+    reveal: (el) => { ui.revealed[el.dataset.pid] = true; render(); },
+    'ai-mode': (el) => { ui.aiMode[el.dataset.pid] = !ui.aiMode[el.dataset.pid]; render(); },
+    'self-grade': async (el) => {
+      const id = el.dataset.pid;
+      const ok = await run(() => api.selfGrade(id, el.dataset.verdict));
+      if (ok) { ui.revealed[id] = false; ui.showSolution[id] = true; }
+      render();
+    },
     'retry-daily': (el) => run(() => api.retryDaily(el.dataset.sid, el.dataset.how || 'batch')),
     browse: async () => {
       const paths = await run(() => api.pickFiles());

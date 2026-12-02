@@ -50,7 +50,7 @@ Estimates include daily sets, FRQ grading and a few exam simulations. Exam simul
 
 - **Daily problems** are prepared automatically through the half-price batch queue: overnight if JARVIS was running the evening before, otherwise when you open it. New notes for a subject without today's set also trigger a set.
 - **Hints:** up to 3 per problem, from a gentle nudge to nearly the full path. Each hint used before submitting lowers that problem's credit by 15%.
-- **Grading:** MCQs are checked instantly. FRQs are graded by Claude as correct, partial or incorrect, with written feedback and the misconceptions it found. The worked solution is always one click away.
+- **Grading (free by default):** MCQs are checked instantly. For FRQs, work on paper, click **REVEAL SOLUTION** to see the worked solution and a "full credit needs" checklist, then grade yourself: **✓ SOLVED** (100%), **◐ PARTLY** (50%) or **✗ MISSED** (0%), minus any hint penalty. If you want written feedback, the link under the problem lets you type your answer for AI grading instead (about 0.2¢).
 - **Mastery** is the average score of your 20 most recent attempted problems in a subject. **CALIBRATED** means at least 75%, **NEEDS ATTN** at least 50%, and **CRITICAL** below that.
 - **Streak** counts consecutive days on which you attempted at least one problem.
 - **Problem quality:** for each problem, Claude first names the closest example in your notes and how its problem differs, solves the problem and double-checks it, and only then writes MCQ choices around the verified answer. JARVIS also checks numeric MCQ answer keys and discards and regenerates any that don't match. If a problem still looks wrong or too easy, click **Replace today's set** under the mission card (about 5¢).

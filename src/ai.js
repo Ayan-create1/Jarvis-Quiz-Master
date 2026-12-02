@@ -146,7 +146,7 @@ class AI {
     return params;
   }
 
-  async _call({ model = this.getConfig().model, system, content, schema, effort, maxTokens }) {
+  async _call({ model = this.getConfig().model, system, content, schema, effort, maxTokens, purpose = 'problems' }) {
     const params = this._params({ model, system, content, schema, effort, maxTokens });
     if (MODELS[model]?.fallback) {
       // If a safety classifier declines (false positives happen on e.g. chemistry/bio notes),
@@ -161,7 +161,7 @@ class AI {
     } catch (err) {
       throw friendlyError(err);
     }
-    if (msg.usage) this.meter.record(msg.model || model, costOf(msg.model || model, msg.usage), msg.usage);
+    if (msg.usage) this.meter.record(msg.model || model, costOf(msg.model || model, msg.usage), msg.usage, purpose);
     return readMessage(msg, !!schema);
   }
 
@@ -184,6 +184,7 @@ class AI {
       : '';
     return this._call({
       model: UTILITY_MODEL,
+      purpose: 'reading',
       system: 'You transcribe lecture materials (slides, textbook pages, handwritten and annotated notes) into clean plain-text study notes.',
       content: [
         block,
@@ -254,7 +255,7 @@ Include BOTH the typed content AND every handwritten part: worked solutions writ
         const res = r.result;
         if (res.type === 'succeeded') {
           const msg = res.message;
-          if (msg.usage) this.meter.record(msg.model, costOf(msg.model, msg.usage, { batch: true }), msg.usage);
+          if (msg.usage) this.meter.record(msg.model, costOf(msg.model, msg.usage, { batch: true }), msg.usage, 'problems');
           try {
             out[r.custom_id] = { problems: parseProblems(readMessage(msg, true)) };
           } catch (e) {
@@ -326,6 +327,7 @@ ${task}`,
   async grade({ problem, answer, hintsUsed }) {
     const out = await this._call({
       model: UTILITY_MODEL,
+      purpose: 'grading',
       system: GRADER_SYSTEM,
       content: [{
         type: 'text',

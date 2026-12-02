@@ -156,11 +156,14 @@ const meter = {
       throw new Error(`Monthly budget of $${cap.toFixed(2)} reached ($${spent.toFixed(2)} spent). Raise it in CONFIG, or wait until next month.`);
     }
   },
-  record(model, cost, usage) {
+  // purpose: 'problems' | 'grading' | 'reading'
+  record(model, cost, usage, purpose = 'other') {
     const k = monthKey();
     const m = store.data.usage[k] || (store.data.usage[k] = { cost: 0, calls: 0, inputTokens: 0, outputTokens: 0 });
     m.cost += cost;
     m.calls += 1;
+    m.byPurpose = m.byPurpose || {};
+    m.byPurpose[purpose] = (m.byPurpose[purpose] || 0) + cost;
     m.inputTokens += (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
     m.outputTokens += usage.output_tokens || 0;
     store.save();
@@ -272,6 +275,7 @@ function computeState() {
     spend: {
       cost: monthSpend(),
       calls: (store.data.usage[monthKey()] || { calls: 0 }).calls,
+      byPurpose: (store.data.usage[monthKey()] || {}).byPurpose || {},
       lastMonth: (() => {
         const d = new Date();
         d.setDate(1);
@@ -727,7 +731,7 @@ function problemToMarkdown(p) {
   md += `${p.prompt}\n\n`;
   if (p.kind === 'mcq') md += p.choices.map((c, i) => `- **${L[i]}.** ${c}`).join('\n') + '\n\n';
   if (a) {
-    const ans = p.kind === 'mcq' ? `${L[a.answer]}. ${p.choices[a.answer]}` : a.answer;
+    const ans = p.kind === 'mcq' ? `${L[a.answer]}. ${p.choices[a.answer]}` : a.selfGraded ? '(self-graded)' : a.answer;
     md += `**Your answer:** ${ans}\n\n**Result:** ${a.verdict.toUpperCase()} · ${Math.round(a.score * 100)}%${a.hintsUsed ? ` (${a.hintsUsed} hint${a.hintsUsed > 1 ? 's' : ''})` : ''}\n\n`;
     if (a.feedback) md += `**Feedback:** ${a.feedback}\n\n`;
   } else {
@@ -978,6 +982,20 @@ function registerIpc() {
     const score = Math.round(Math.max(0, result.rawScore * (1 - HINT_PENALTY * hintsUsed)) * 100) / 100;
     p.attempts.push({ at: new Date().toISOString(), ...result, score, hintsUsed });
     p.status = result.verdict;
+    p.inRetry = false;
+    store.save(); pushState();
+    return true;
+  });
+  // FRQ self-grading after revealing the solution: free, no API call.
+  handle('problem:selfGrade', (id, verdict) => {
+    const p = store.data.problems.find((x) => x.id === id);
+    if (!p) throw new Error('Problem not found');
+    const RAW = { correct: 1, partial: 0.5, incorrect: 0 };
+    if (!(verdict in RAW)) throw new Error('Pick solved, partly, or missed.');
+    const hintsUsed = p.hintsRevealed || 0;
+    const score = Math.round(Math.max(0, RAW[verdict] * (1 - HINT_PENALTY * hintsUsed)) * 100) / 100;
+    p.attempts.push({ at: new Date().toISOString(), answer: '', selfGraded: true, verdict, rawScore: RAW[verdict], feedback: '', misconceptions: [], score, hintsUsed });
+    p.status = verdict;
     p.inRetry = false;
     store.save(); pushState();
     return true;
